@@ -1,0 +1,71 @@
+{
+  "generated_at_utc": "2026-12-23T19:15:02.045206+00:00",
+  "assessment": "Q2 \u2014 Cryptographic Replay Testing, Stateful Nonces & Hash-Chain API Chaining",
+  "environment": {
+    "python": "3.14.0 (tags/v3.14.0:ebf955d, Oct  7 2025, 10:15:03) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "win32",
+    "server_url": "http://127.0.0.1:8000"
+  },
+  "test_suite": {
+    "exit_code": 0,
+    "passed": 29,
+    "failed": 0,
+    "collected": 29,
+    "stdout_tail": ".............................                                            [100%]\n29 passed in 27.04s",
+    "stderr_tail": ""
+  },
+  "workflow": {
+    "post_status": 201,
+    "put_status": 200,
+    "replay_status": 409,
+    "tx_id": "3571fafca0104855b70af0a4d674f9bc",
+    "challenge": "zubdsxgg_dpbHThSZI3P9BO0s_86YvaRpX_kvfGvJC4",
+    "timestamp": "2026-12-24T00:45:00.684992",
+    "salt": "5dbb5058f0201fe30a1445e8a2a77588",
+    "salt_index": 0,
+    "mac": "848a6a9e47297b2c217f52d454ac24cc901ff593e8c42af252e52aed6d38cbf6d53de08c685906d404a2458386f78be3adf375e10e06f2b87884eb943cbed5ea",
+    "replay_delay_ms": 0.000500003807246685,
+    "replay_roundtrip_ms": 322.9154000291601,
+    "replay_within_150ms": true,
+    "replay_blocked": true,
+    "mutation_count": 1,
+    "duplicate_got_success": false,
+    "high_risk_alert": false,
+    "alert_message": "No vulnerability: replay of transaction 3571fafca0104855b70af0a4d674f9bc was rejected with HTTP 409; mutation count = 1.",
+    "post_body": {
+      "amount": 123.45,
+      "currency": "USD",
+      "to": "alice"
+    },
+    "put_body": {
+      "action": "update",
+      "amount": 999.99,
+      "note": "authenticated update"
+    },
+    "replay_headers_identical": true,
+    "replay_body_identical": true
+  },
+  "final_transaction_state": {
+    "tx_id": "3571fafca0104855b70af0a4d674f9bc",
+    "version": 1,
+    "mutation_count": 1,
+    "committed": true
+  },
+  "requirements_mapping": {
+    "POST create transaction": true,
+    "tx_id from response header": true,
+    "parse challenge token": true,
+    "parse variable timestamp": true,
+    "dynamic X-Frugal-Mac generation": true,
+    "HMAC-SHA512 used": true,
+    "authenticated PUT performed": true,
+    "exact replay packet resent": true,
+    "same tx_id/payload/timestamp/MAC reused": true,
+    "replay timing measured monotonic": true,
+    "replay within 150 ms": true,
+    "backend rejects replay": true,
+    "no success on duplicate": true,
+    "mutation count exactly one": true,
+    "high-risk alert on disabled protection": true
+  }
+}
