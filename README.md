@@ -1,120 +1,277 @@
-# Q2 — Cryptographic Replay Testing, Stateful Nonces & Hash-Chain API Chaining
+# Cryptographic Replay Testing
+### Stateful Nonces & Hash-Chain API Chaining
 
-Frugal Testing AI-Native Software Engineer Intern assessment — Q2 solution.
+A reproducible API security-testing project that demonstrates dynamic cryptographic authentication, stateful replay protection, and secure transaction updates.
 
-## Project objective
-Build a complete, reproducible cryptographic replay-testing workflow: create a transaction, parse a server-issued challenge token and variable timestamp from **response headers**, dynamically generate an `X-Frugal-Mac` authentication header using HMAC-SHA512, perform an authenticated PUT update, then immediately resend the **exact same authenticated packet** within the 150 ms replay window and prove the backend detects and rejects the replay with transaction state mutated exactly once.
+![Python](https://img.shields.io/badge/Python-3.14-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-API-green)
+![Security](https://img.shields.io/badge/HMAC-SHA512-Secure-purple)
+![Tests](https://img.shields.io/badge/Tests-29%20Passed-brightgreen)
 
-## Repository layout
+## Overview
+
+This project tests whether an API can prevent an authenticated request from being reused to perform the same transaction multiple times.
+
+The test workflow creates a transaction, obtains security information from the server, generates a cryptographic authentication header, updates the transaction, and then deliberately resends the exact same request.
+
+The backend must identify the duplicate request and reject it without modifying the transaction again.
+
+## Project Goals
+
+- Create transactions dynamically through API requests.
+- Extract transaction IDs, challenges, timestamps, and salt values from response headers.
+- Generate authentication headers using HMAC-SHA512.
+- Perform authenticated transaction updates.
+- Simulate an exact request replay within 150 ms.
+- Detect and reject duplicate requests.
+- Ensure transaction state is modified only once.
+- Generate execution reports and automated test evidence.
+
+## System Architecture
+
+![System Architecture](arc.png)
+
+The architecture consists of a client workflow, a mock API server, cryptographic utilities, a replay protection component, and transaction state management.
+
+The client creates and authenticates requests, while the server validates the authentication data and checks whether the challenge has already been used.
+
+If the request is valid and new, the transaction is updated. If the same request is received again, the server rejects it with HTTP 409 Conflict.
+
+## How It Works
+
+### 1. Create a transaction
+
+The client sends a POST request to `/transactions`.
+
+The server creates a transaction and returns its transaction ID and security challenge information through response headers.
+
+### 2. Generate authentication data
+
+The client extracts the server-provided challenge, timestamp, salt, and salt index.
+
+It derives a transaction-specific key and constructs a canonical message using the request method, path, timestamp, salt information, and raw request body.
+
+The client generates an HMAC-SHA512 authentication value and includes it in the `X-Frugal-Mac` header.
+
+### 3. Update the transaction
+
+The client sends an authenticated PUT request to `/transactions/{tx_id}`.
+
+The server validates the challenge and verifies the MAC using constant-time comparison.
+
+### 4. Simulate a replay attack
+
+After the first successful update, the client immediately resends the exact same authenticated packet within the 150 ms replay-dispatch window.
+
+The replay contains the same transaction ID, request body, challenge, timestamp, salt, and MAC.
+
+### 5. Verify replay protection
+
+The server checks whether the challenge has already been used.
+
+If the challenge is already consumed, the server rejects the duplicate request with HTTP 409 Conflict.
+
+The transaction must remain unchanged after the replay.
+
+**Expected secure result:**
+- First PUT: HTTP 200
+- Replay PUT: HTTP 409
+- Mutation count: 1
+- Replay blocked: True
+- High-risk alert: False
+
+## Key Features
+
+- Dynamic challenge-response authentication
+- HMAC-SHA512 request authentication
+- Transaction-specific key derivation
+- Stateful challenge and replay protection
+- Exact authenticated packet replay
+- Atomic replay validation and transaction mutation
+- Constant-time MAC comparison
+- Concurrent replay testing
+- Invalid authentication rejection
+- Security vulnerability detection
+- JSON and Markdown execution reports
+
+## API Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Check server availability |
+| POST | `/transactions` | Create a transaction and issue challenge data |
+| PUT | `/transactions/{tx_id}` | Authenticate and update a transaction |
+| GET | `/transactions/{tx_id}` | Inspect transaction state |
+| POST | `/_test/reset` | Reset server state for testing |
+| POST | `/_test/disable-replay-protection` | Disable protection for an isolated negative test |
+| POST | `/_test/enable-replay-protection` | Re-enable replay protection |
+
+## Technology Stack
+
+| Technology | Usage |
+|---|---|
+| Python | Core implementation |
+| FastAPI | Local mock API server |
+| HMAC-SHA512 | Cryptographic request authentication |
+| HTTPX | API request execution |
+| Pytest | Automated testing |
+| Uvicorn | Local API server |
+| Threading Lock | Atomic replay protection |
+
+## Project Structure
+
+```text
+Cryptographic-Replay-Testing/
+│
+├── main.py
+├── client_workflow.py
+├── crypto_utils.py
+├── replay_guard.py
+├── conftest.py
+│
+├── tests/
+│   ├── test_crypto_utils.py
+│   └── test_api_security.py
+│
+├── reports/
+│   ├── execution_report.json
+│   └── execution_report.md
+│
+├── generate_reports.py
+├── requirements.txt
+├── run_server.bat
+├── run_workflow.bat
+├── run_tests.bat
+├── .gitignore
+└── README.md
 ```
-main.py                 # FastAPI mock API (challenge/response + replay protection)
-crypto_utils.py         # HMAC-SHA512, canonical message construction, key derivation
-replay_guard.py         # Atomic check-and-mark server replay guard
-client_workflow.py      # Client: POST, parse headers, MAC, PUT, replay, timing
-conftest.py             # Pytest fixtures: live mock API on a free port
-tests/test_crypto_utils.py   # Unit tests for HMAC-SHA512 generation/verification
-tests/test_api_security.py   # Integration & security tests (29 tests)
-reports/                # Generated execution_report.json + execution_report.md
-requirements.txt        # fastapi, uvicorn, httpx, pytest
-run_server.bat          # Windows: start the mock API
-run_tests.bat           # Windows: run the pytest suite
-run_workflow.bat        # Windows: run the end-to-end workflow client
+
+## Installation
+
+### Requirements
+
+- Windows 10 or Windows 11
+- Python
+- VS Code or another Python IDE
+
+Activate the existing virtual environment:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
 ```
 
-## API endpoints
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/health` | Liveness check |
-| POST | `/transactions` | Create transaction; returns `tx_id`, challenge, timestamp, salt, salt-index in **response headers** (HTTP 201) |
-| PUT | `/transactions/{tx_id}` | Authenticated, replay-protected update (HTTP 200 on first commit; 409 on replay) |
-| GET | `/transactions/{tx_id}` | Inspect state (version, mutation_count, committed) |
-| POST | `/_test/reset` | Clear state (test helper) |
-| POST | `/_test/disable-replay-protection` | Test helper: disable replay guard (isolated negative test only) |
-| POST | `/_test/enable-replay-protection` | Test helper: re-enable replay guard |
+Install dependencies if required:
 
-## Cryptographic protocol (challenge-response)
-1. Client POSTs a raw JSON transaction body.
-2. Server issues (in **headers**): `X-Frugal-Tx-Id`, `X-Frugal-Challenge` (one-time nonce), `X-Frugal-Timestamp` (localized microsecond ISO-8601), `X-Frugal-Salt`, `X-Frugal-Salt-Index`.
-3. Client derives per-tx MAC key: `HMAC-SHA512(SERVER_SECRET, tx_id)`.
-4. Client builds canonical message (implementation decision):
-   `METHOD|PATH|TIMESTAMP|SALT_INDEX|SALT|HEX(raw_body)`
-5. Client computes `X-Frugal-Mac = HMAC-SHA512(key, canonical)` (lowercase hex).
-6. Client sends authenticated PUT with the same challenge/timestamp/salt headers + `X-Frugal-Mac`.
-7. Server validates challenge freshness, verifies MAC in **constant time** (`hmac.compare_digest`), then atomically check-and-marks the challenge under a single lock and mutates state exactly once.
-8. Any replay of the same packet is rejected (409) and cannot mutate state again.
-
-## HMAC construction & verification (implementation decisions, not PDF requirements)
-- Shared server secret loaded in `crypto_utils.SERVER_SECRET`.
-- Per-transaction key derived with `HMAC-SHA512(server_secret, tx_id)`.
-- Canonical message: `METHOD|PATH|TIMESTAMP|SALT_INDEX|SALT|HEX(raw_body)`.
-- UTF-8 byte encoding throughout; raw request body hashed to hex in the canonical form.
-- Salt is a random 16-byte hex string; salt_index is an integer sequence (starts at 0).
-- MAC comparison uses `hmac.compare_digest` (constant time).
-
-## Replay protection design
-- `replay_guard.ReplayGuard` holds a `set` of used challenges guarded by one `threading.Lock`.
-- `guard.attempt(challenge)` atomically check-and-marks: returns `True` on first use, `False` on duplicate.
-- Server `update_transaction` performs validate → attempt → mutate under the **same** `STATE_LOCK`, so duplicate requests cannot bypass the check via timing/concurrency.
-- Already-committed transactions are rejected before any mutation.
-
-## Exact replay packet generation
-The client re-dispatches the identical `AuthPacket` object: same `tx_id`, same PUT body bytes, same `X-Frugal-Timestamp`, same `X-Frugal-Challenge`, same salt, same `X-Frugal-Mac`. No fresh MAC or timestamp is generated for the replay. Header/body identity is asserted in `test_exact_replay_packet_identity`.
-
-## 150 ms timing measurement
-Replay timing is measured with `time.perf_counter()` (high-resolution monotonic clock): elapsed from first-PUT completion to replay dispatch (`replay_delay_ms`), plus the replay server round-trip (`replay_roundtrip_ms`). The value is **measured, not faked**. The requirement is that the replay is dispatched within the 150 ms window (`replay_delay_ms <= 150`).
-
-## Install / reuse dependencies
-Reuse the existing virtual environment at `.venv` (already contains fastapi, uvicorn, httpx, pytest). Or:
-```
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+```powershell
+python -m pip install -r requirements.txt
 ```
 
-## Start the server
-```
-run_server.bat
-```
-or
-```
-.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
-```
-Server is ready when `GET http://127.0.0.1:8000/health` returns `{"status":"ok"}`.
+## Running the Project
 
-## Execute the workflow
-```
-run_workflow.bat
-```
-or
-```
-.venv\Scripts\python.exe client_workflow.py
-```
-Expected successful output: `put_status: 200`, `replay_status: 409`, `replay_blocked: True`, `mutation_count: 1`, `high_risk_alert: False`, alert message confirming no vulnerability.
+### Start the API server
 
-## Run tests
+```powershell
+.\run_server.bat
 ```
-run_tests.bat
+
+Alternatively:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
-or
+
+Check server health at:
+
+`http://127.0.0.1:8000/health`
+
+### Execute the workflow
+
+Open a second terminal and run:
+
+```powershell
+.\run_workflow.bat
 ```
-.venv\Scripts\python.exe -m pytest -v --tb=short
+
+Or:
+
+```powershell
+.\.venv\Scripts\python.exe client_workflow.py
 ```
-Expected: `29 passed`.
 
-## Expected outputs
-- Successful (production): replay returns HTTP 409/401 (not 200/201), mutation_count == 1, no HIGH-RISK alert.
-- Vulnerable (protection deliberately disabled, isolated negative test): replay returns HTTP 200, mutation_count >= 2, HIGH-RISK DATA-MUTATION VULNERABILITY ALERT emitted.
+### Run automated tests
 
-## Known limitations
-- Single-process in-memory testbed; replay guard state does not survive server restart.
-- Server secret is a fixed string for the testbed (production would use a vault/env).
-- Challenge TTL fixed at 300 s.
-- Timing measured client-side; network jitter affects round-trip but not the dispatch-window measurement.
+```powershell
+.\run_tests.bat
+```
 
-## Assessment requirement mapping
-See `reports/execution_report.json` (`requirements_mapping`) for per-requirement pass/fail based on the live run.
+Or:
 
-## Manual submission steps (not automated)
-1. Record a sequential workflow walkthrough video showing: source directory/scripts, terminal logs of `run_server.bat`, `run_workflow.bat`, `run_tests.bat`, and GenAI prompt/usage history.
-2. Upload the project folder to Google Drive with anyone-link view permission.
-3. Include the Drive folder link in the final assessment PDF.
-These steps must be performed manually; they cannot be scripted here.
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v --tb=short
+```
+
+## Test Results
+
+The documented execution run recorded:
+
+**29 tests passed**
+
+The suite verifies:
+
+- Transaction creation
+- Dynamic header extraction
+- HMAC generation and verification
+- Successful authenticated updates
+- Exact replay packet identity
+- Replay timing within 150 ms
+- Duplicate request rejection
+- Transaction mutation count integrity
+- Concurrent replay protection
+- Invalid MAC rejection
+- High-risk alert generation during deliberately vulnerable testing
+
+Execution evidence is available in:
+
+- `reports/execution_report.json`
+- `reports/execution_report.md`
+
+## Security Design
+
+Replay protection is implemented using a stateful challenge store and an atomic check-and-mark operation.
+
+The server validates the request, checks challenge usage, and performs transaction mutation under coordinated locking.
+
+This prevents duplicate requests from bypassing replay detection through concurrent execution.
+
+The MAC is verified using `hmac.compare_digest` to avoid ordinary timing-sensitive string comparison.
+
+## Known Limitations
+
+- The API is a local mock server designed for security testing.
+- Transaction and replay state are stored in memory.
+- Replay state does not persist across server restarts.
+- The testbed uses a fixed server secret.
+- Challenge expiration is configured with a 300-second TTL.
+- Client-side timing measurements may be affected by system load and scheduling.
+- The implementation is not a production payment-processing service.
+
+## Assessment Submission
+
+The project supports the Frugal Testing AI-Native Software Engineer Intern assessment.
+
+Before final submission:
+
+- Record a walkthrough showing the source code, server, workflow, and test execution.
+- Include execution reports and relevant evidence.
+- Show the required GenAI prompt and usage history.
+- Upload the complete source project and walkthrough video to Google Drive.
+- Set sharing to Anyone with the link — Viewer.
+- Include the Drive folder link in the final assessment PDF.
+
+## Conclusion
+
+This project demonstrates a secure, stateful API testing workflow that dynamically authenticates transaction updates and detects replay attacks.
+
+By combining HMAC-SHA512 authentication, challenge tracking, atomic replay protection, and automated security assertions, the framework verifies that an authenticated request cannot be reused to perform the same transaction mutation twice.
+
+It provides a reproducible test environment for evaluating API authentication, request integrity, and replay safety.
